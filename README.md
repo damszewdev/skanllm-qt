@@ -52,9 +52,11 @@ sh scripts/build_appimage.sh
 SKANLLM_BACKEND=/path/to/skanllm sh scripts/build_appimage_in_container.sh
 ```
 
-Output: `dist/skanllm-<version>-x86_64.AppImage`. Release tags `v*` and the
-GitHub release workflow live in the backend repository; the workflow checks out
-this repository and builds the AppImage from `scripts/build_appimage_in_container.sh`.
+Output: `dist/skanllm-<version>-x86_64.AppImage`. GitHub Actions workflow
+[`.github/workflows/appimage.yml`](.github/workflows/appimage.yml) builds the
+AppImage on pushes/PRs, checks out the backend from `damszewdev/skanllm`, runs
+Qt and backend tests, signs with `APPIMAGE_GPG_PRIVATE_KEY` when that secret is
+configured in this repository, and publishes a GitHub release for `v*` tags.
 The public signing key is [`packaging/appimage-signing-key.asc`](packaging/appimage-signing-key.asc).
 
 Other frontend: [`damszewdev/skanLLM-nsh`](https://github.com/damszewdev/skanLLM-nsh).

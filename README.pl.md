@@ -51,9 +51,11 @@ sh scripts/build_appimage.sh
 SKANLLM_BACKEND=/sciezka/do/skanllm sh scripts/build_appimage_in_container.sh
 ```
 
-Wynik: `dist/skanllm-<wersja>-x86_64.AppImage`. Tagi wydań `v*` i workflow
-wydania GitHub mieszkają w repozytorium backendu; workflow pobiera to
-repozytorium i buduje AppImage przez `scripts/build_appimage_in_container.sh`.
+Wynik: `dist/skanllm-<wersja>-x86_64.AppImage`. Workflow GitHub Actions
+[`.github/workflows/appimage.yml`](.github/workflows/appimage.yml) buduje
+AppImage przy push/PR, pobiera backend z `damszewdev/skanllm`, uruchamia testy
+Qt i backendu, podpisuje przez `APPIMAGE_GPG_PRIVATE_KEY`, jeśli sekret jest
+ustawiony w tym repozytorium, i publikuje release GitHub dla tagów `v*`.
 Klucz publiczny do weryfikacji podpisu to
 [`packaging/appimage-signing-key.asc`](packaging/appimage-signing-key.asc).
 
