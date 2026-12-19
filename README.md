@@ -1,0 +1,64 @@
+# skanLLM Qt frontend
+
+PySide6 desktop frontend for skanLLM. The OCR engines, pipeline, AI editing,
+export and CLI live in the separate minimal backend repository
+[`damszewdev/skanllm`](https://github.com/damszewdev/skanllm); this repository
+only adds the Qt window, the `skanllm-qt` command, the desktop entry and the
+AppImage packaging.
+
+The program menu display name stays **skanLLM**.
+
+## Install from source
+
+```bash
+git clone https://github.com/damszewdev/skanllm.git
+git clone https://github.com/damszewdev/skanllm-qt.git
+cd skanllm-qt
+python3 -m venv .venv
+.venv/bin/pip install -e '../skanllm[pdf]'
+.venv/bin/pip install -e .
+.venv/bin/skanllm-qt
+```
+
+Instead of the sibling checkout you can install the backend from git:
+
+```bash
+pip install "skanllm[pdf] @ git+https://github.com/damszewdev/skanllm.git"
+```
+
+The AppImage bundles both packages: inside it `skanllm-qt` opens the Qt UI,
+`skanllm` is the backend CLI, and the main AppImage binary opens the UI when
+called without arguments or runs the CLI with arguments.
+
+## Tests
+
+```bash
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q
+```
+
+The tests import `skanllm_core` from the installed backend package. Layout and
+UX guards live in `tests/test_ui_layout.py`, `tests/test_ux.py` and
+[`docs/UX.md`](docs/UX.md).
+
+## AppImage
+
+The signed x86_64 AppImage is built in an Arch Linux container with
+`quick-sharun`. It needs the backend source either as a sibling checkout
+(`../skanllm` or `../skanLLM`) or through `SKANLLM_BACKEND`:
+
+```bash
+sh scripts/build_appimage.sh
+# or directly in an Arch container:
+SKANLLM_BACKEND=/path/to/skanllm sh scripts/build_appimage_in_container.sh
+```
+
+Output: `dist/skanllm-<version>-x86_64.AppImage`. Release tags `v*` and the
+GitHub release workflow live in the backend repository; the workflow checks out
+this repository and builds the AppImage from `scripts/build_appimage_in_container.sh`.
+The public signing key is [`packaging/appimage-signing-key.asc`](packaging/appimage-signing-key.asc).
+
+Other frontend: [`damszewdev/skanllm-nativeshell`](https://github.com/damszewdev/skanllm-nativeshell).
+
+## Licence
+
+MIT — see [`LICENSE`](LICENSE).

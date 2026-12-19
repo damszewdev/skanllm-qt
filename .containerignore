@@ -1,0 +1,10 @@
+.git
+.cache
+.npm
+.venv
+output
+obrazy
+dist
+build
+AppDir
+_test-app
