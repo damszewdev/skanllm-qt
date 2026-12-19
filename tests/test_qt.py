@@ -666,6 +666,10 @@ assert settings.export_ocr.isChecked() is True
 settings.export_ocr.setChecked(False)
 assert settings.values().export_ocr_formats is False
 settings.export_ocr.setChecked(True)
+assert settings.force_missed_ocr.isChecked() is False
+settings.force_missed_ocr.setChecked(True)
+assert settings.values().force_missed_ocr is True
+settings.force_missed_ocr.setChecked(False)
 assert values.language == "system"
 settings.parallel.setValue(12)
 settings.dpi.setValue(300)

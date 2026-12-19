@@ -330,6 +330,7 @@ class Settings:
     webp_images: bool = True
     export_ocr_formats: bool = True
     repair_empty: bool = True
+    force_missed_ocr: bool = False
     notifications: bool = True
     language: str = "system"
     fixes: Fixes = field(default_factory=Fixes)
@@ -379,6 +380,7 @@ def run_config(
         metadata=metadata,
         resume=resume,
         repair_empty=settings.repair_empty,
+        force_missed_ocr=settings.force_missed_ocr,
         auto_edit=auto_edit,
         auto_export=auto_export,
     )
@@ -434,6 +436,7 @@ def load_settings() -> Settings:
     settings.webp_images = True
     settings.export_ocr_formats = as_bool(settings.export_ocr_formats)
     settings.repair_empty = as_bool(settings.repair_empty)
+    settings.force_missed_ocr = as_bool(settings.force_missed_ocr)
     settings.notifications = as_bool(settings.notifications)
     return settings
 
@@ -1388,6 +1391,9 @@ class SettingsDialog(QDialog):
         self.export_ocr.setToolTip(self.t("settings.export_ocr_help"))
         self.repair_empty = QCheckBox(self.t("settings.repair_empty"))
         self.repair_empty.setChecked(settings.repair_empty)
+        self.force_missed_ocr = QCheckBox(self.t("settings.force_missed_ocr"))
+        self.force_missed_ocr.setChecked(settings.force_missed_ocr)
+        self.force_missed_ocr.setToolTip(self.t("settings.force_missed_ocr_help"))
         self.notifications = QCheckBox(self.t("settings.notifications"))
         self.notifications.setChecked(settings.notifications)
         self.notifications.setToolTip(self.t("settings.notifications_help"))
@@ -1411,6 +1417,7 @@ class SettingsDialog(QDialog):
         ocr_form.addRow(label("settings.dpi"), self.dpi)
         ocr_form.addRow(self.grounding)
         ocr_form.addRow(self.repair_empty)
+        ocr_form.addRow(self.force_missed_ocr)
         ramalama_link = QLabel(f'<a href="https://ramalama.ai/">{self.t("settings.ramalama_setup")}</a>')
         ramalama_link.setOpenExternalLinks(True)
         ramalama_link.setWordWrap(True)
@@ -1461,6 +1468,7 @@ class SettingsDialog(QDialog):
         self.parallel.setValue(defaults.parallel)
         self.dpi.setValue(defaults.dpi)
         self.pandoc.setValue(defaults.pandoc_chunk_pages)
+        self.force_missed_ocr.setChecked(defaults.force_missed_ocr)
         self.update_fields()
 
     def manage_models(self) -> None:
@@ -1488,6 +1496,7 @@ class SettingsDialog(QDialog):
             webp_images=True,
             export_ocr_formats=self.export_ocr.isChecked(),
             repair_empty=self.repair_empty.isChecked(),
+            force_missed_ocr=self.force_missed_ocr.isChecked(),
             notifications=self.notifications.isChecked(),
             language=self.language.currentData(),
             fixes=self.fixes,
