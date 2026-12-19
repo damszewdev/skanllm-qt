@@ -77,138 +77,6 @@ METADATA_TYPES = (
     ("document", "metadata.document"),
 )
 
-UX_STYLESHEET = """
-QWidget { color: #20251f; }
-QMainWindow, QDialog { background: #f4f1ea; }
-QGroupBox {
-    background: #fffdf8;
-    border: 1px solid #d8d2c4;
-    border-radius: 8px;
-    margin-top: 8px;
-    padding: 6px 8px 4px 8px;
-    font-weight: 600;
-}
-QGroupBox::title {
-    subcontrol-origin: margin;
-    subcontrol-position: top left;
-    left: 10px;
-    padding: 0 4px;
-    color: #4f493d;
-}
-QPushButton {
-    background: #fffdf8;
-    border: 1px solid #c9c2b3;
-    border-radius: 6px;
-    padding: 3px 10px;
-    color: #20251f;
-    font-weight: 500;
-}
-QPushButton:hover { background: #f2eee5; border-color: #b5ad9c; }
-QPushButton:pressed { background: #e8e2d4; }
-QPushButton:focus { border: 1px solid #16324f; }
-QPushButton:disabled { background: #f0ede5; border-color: #dfd9cb; color: #9a9488; }
-QPushButton#primary-action {
-    background: #2b5f94;
-    border: 1px solid #244f7c;
-    color: #ffffff;
-    font-weight: 700;
-    padding: 4px 14px;
-}
-QPushButton#primary-action:hover { background: #244f7c; }
-QPushButton#primary-action:pressed { background: #1c3f64; }
-QPushButton#primary-action:focus { border: 1px solid #16324f; }
-QPushButton#primary-action:disabled { background: #c9d6e2; border-color: #c9d6e2; color: #f5f7fa; }
-QLineEdit, QComboBox, QSpinBox, QTextEdit, QListWidget, QTableWidget {
-    background: #ffffff;
-    border: 1px solid #cfc8b8;
-    border-radius: 5px;
-    padding: 2px 5px;
-    selection-background-color: #dbe9f4;
-    selection-color: #20251f;
-}
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QTextEdit:focus, QListWidget:focus, QTableWidget:focus {
-    border: 1px solid #2b5f94;
-}
-QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled { background: #f0ede5; color: #9a9488; }
-QTabWidget::pane { border: 1px solid #d8d2c4; border-radius: 7px; background: #fffdf8; top: -1px; }
-QTabBar::tab {
-    background: #ebe6da;
-    border: 1px solid #d8d2c4;
-    border-bottom: none;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
-    padding: 5px 10px;
-    margin-right: 2px;
-    color: #4f493d;
-}
-QTabBar::tab:selected {
-    background: #fffdf8;
-    color: #20251f;
-    border-top: 2px solid #2b5f94;
-}
-QTabBar::tab:hover:!selected { background: #f3efe5; }
-QProgressBar {
-    border: 1px solid #d8d2c4;
-    border-radius: 4px;
-    background: #ede9df;
-    min-height: 8px;
-    max-height: 10px;
-    text-align: center;
-}
-QProgressBar::chunk { background: #2b5f94; border-radius: 3px; }
-QProgressBar#queue-bar::chunk { background: #3e6b35; }
-QLabel#brand { font-size: 19px; font-weight: 700; color: #20251f; }
-QLabel#server-state {
-    background: #e6eef6;
-    border: 1px solid #c7d8e8;
-    border-radius: 10px;
-    padding: 3px 10px;
-    color: #24475f;
-    font-weight: 600;
-}
-QLabel#hint-label { color: #6a6356; }
-QLabel#recommendation {
-    background: #e6eef6;
-    border: 1px solid #c7d8e8;
-    border-radius: 7px;
-    padding: 6px 8px;
-    color: #24475f;
-}
-QLabel#stage-status {
-    background: #fbf9f4;
-    border: 1px solid #e3ded1;
-    border-radius: 7px;
-    padding: 5px 8px;
-    color: #3f3a31;
-}
-QLabel#stage-status[tone="working"] { background: #eef4fa; border-color: #c7d8e8; color: #24475f; }
-QLabel#stage-status[tone="ok"] { background: #edf6ea; border-color: #bfd7b7; color: #2e5b25; }
-QLabel#stage-status[tone="error"] { background: #fbeeea; border-color: #e6c2b8; color: #9b342b; }
-QLabel#workflow-step {
-    background: #eee9dd;
-    border: 1px solid #ddd6c7;
-    border-radius: 10px;
-    padding: 3px 9px;
-    color: #6a6356;
-    font-size: 12px;
-}
-QLabel#workflow-step[state="active"] { background: #e6eef6; border-color: #2b5f94; color: #1f4c78; font-weight: 700; }
-QLabel#workflow-step[state="done"] { background: #edf6ea; border-color: #bfd7b7; color: #2e5b25; }
-QLabel#drop-hint { color: #6a6356; background: transparent; padding: 10px; }
-QGroupBox#inputs-group[dropActive="true"] { border: 2px solid #2b5f94; background: #eef4fa; }
-"""
-
-
-def install_ux_style(app: QApplication | None = None) -> None:
-    """Apply the shared Laws-of-UX styling once per QApplication."""
-
-    app = app or QApplication.instance()
-    if app is None or app.property("skanllm_ux_style"):
-        return
-    app.setStyleSheet(UX_STYLESHEET)
-    app.setProperty("skanllm_ux_style", True)
-
-
 class HintListWidget(QListWidget):
     """List with a centered empty-state hint when it contains no rows."""
 
@@ -1063,6 +931,7 @@ class MetadataDialog(QDialog):
         layout.addWidget(note)
         save = QPushButton(self.t("common.apply"))
         save.setObjectName("primary-action")
+        save.setDefault(True)
         cancel = QPushButton(self.t("common.cancel"))
         buttons.addStretch(1)
         buttons.addWidget(cancel)
@@ -1135,6 +1004,7 @@ class FixesDialog(QDialog):
         cancel = QPushButton(self.t("common.cancel"))
         save = QPushButton(self.t("common.apply"))
         save.setObjectName("primary-action")
+        save.setDefault(True)
         cancel.clicked.connect(self.reject)
         save.clicked.connect(self.accept)
         buttons.addWidget(cancel)
@@ -1450,6 +1320,7 @@ class SettingsDialog(QDialog):
         buttons = QHBoxLayout()
         self.save_button = QPushButton(self.t("common.save"))
         self.save_button.setObjectName("primary-action")
+        self.save_button.setDefault(True)
         self.close_button = QPushButton(self.t("common.close"))
         buttons.addStretch(1)
         buttons.addWidget(self.close_button)
@@ -1660,7 +1531,6 @@ class FirstRunDialog(QDialog):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        install_ux_style()
         self.setWindowTitle(f"skanLLM {__version__}")
         self.setWindowIcon(QIcon.fromTheme("skanllm"))
         self.resize(1440, 900)
@@ -1873,6 +1743,7 @@ class MainWindow(QMainWindow):
         action_row = QHBoxLayout()
         self.run_all_button = QPushButton(self.t("main.run_all"))
         self.run_all_button.setObjectName("primary-action")
+        self.run_all_button.setDefault(True)
         self.run_all_button.setToolTip(self.t("main.run_all_help"))
         self.run_all_button.setEnabled(False)
         self.edit_button = QPushButton(self.t("main.run_edit"))

@@ -2,22 +2,22 @@
 
 Punkt wyjścia: [Laws of UX](https://lawsofux.com/) (Jon Yablonski). Zasady są
 stosowane do desktopowego interfejsu PySide6 (`skanllm-qt`), dialogów i tekstów — nie tylko do
-strony internetowej. Wspólny styl to `UX_STYLESHEET` i `install_ux_style()` w
-`src/skanllm_qt/qt.py`; pilnują go testy
-`tests/test_ui_layout.py` i `tests/test_ux.py`.
+strony internetowej. Interfejs używa nowego układu z 0.5.4 i **natywnego motywu Qt**
+(bez wymuszonego arkusza QSS, więc podąża za jasnym/ciemnym motywem systemu);
+pilnują go testy `tests/test_ui_layout.py` i `tests/test_ux.py`.
 
 | prawidłowość | zasada w skanLLM | gdzie widać |
 | --- | --- | --- |
-| **Aesthetic-Usability Effect** | ciepła paleta papieru/atramentu, spokojne grupy, czytelne kontrasty, spójne promienie i odstępy | `UX_STYLESHEET`, wszyscy dialogi |
+| **Aesthetic-Usability Effect** | natywny wygląd Qt zgodny z motywem systemu, spokojne grupy i spójne odstępy bez wymuszonej palety | natywny motyw Qt, wszyscy dialogi |
 | **Choice Overload / Hick's Law** | pierwszy start zadaje tylko dwie decyzje (OCR i redakcja AI) z gotową rekomendacją; szczegółowe poprawki są schowane za „Poprawki po OCR…” | `FirstRunDialog`, `SettingsDialog`, `FixesDialog` |
 | **Chunking / Miller's Law** | ustawienia podzielone na 3 grupy (OCR, redakcja AI, interfejs/eksport); poprawki na 2 grupy; główny ekran na 3 zakładki | `SettingsDialog`, `FixesDialog`, `MainWindow` |
 | **Law of Common Region / Proximity / Similarity** | powiązane kontrolki mieszkają w jednym `QGroupBox`; akcje pomocnicze są obok siebie, a akcja główna oddzielona | grupy i pasek akcji |
-| **Von Restorff Effect / Selective Attention** | dokładnie jeden niebieski przycisk główny w oknie/dialogu (`primary-action`); status modelu to chip; czerwony/zielony ton tylko dla błędu/sukcesu | główny CTA, `server-state`, `stage-status` |
+| **Von Restorff Effect / Selective Attention** | dokładnie jedna akcja główna w oknie/dialogu (`primary-action`, `setDefault(True)`); status modelu i etapu mają własne etykiety/tony | główny CTA, `server-state`, `stage-status` |
 | **Fitts's Law** | duże cele akcji głównej, przyciski dialogów na dole, skróty `Ctrl+O`, `Ctrl+Enter`, `Ctrl+,` | `MainWindow`, dialogi |
 | **Goal-Gradient Effect / Zeigarnik / Peak-End** | paski postępu, ETA, checkpointy i wznowienie; zakończenie zostawia wyraźny zielony komunikat sukcesu i powiadomienie; błąd zostaje czerwony bez utraty wyniku | `Progress`, `stage-status`, `workflow` |
 | **Jakob's Law / Mental Model** | natywne selektory plików (Zenity/kdialog z fallbackiem Qt), standardowe „Zapisz / Zamknij / Anuluj”, nazwy modeli z wersją | `pick_*`, dialogi, etykiety modeli |
 | **Paradox of the Active User** | działające domyślne wartości, rekomendacja na pierwszym starcie, podpowiedzi w tooltipach i placeholderach zamiast obowiązkowego czytania instrukcji | `FirstRunDialog`, tooltipy, placeholdery |
-| **Doherty Threshold** | natychmiastowa reakcja wizualna (focus/hover/disabled), blokada sprzecznych akcji podczas pracy | QSS i `set_work_controls` |
+| **Doherty Threshold** | natychmiastowa reakcja natywnych kontrolek Qt (focus/hover/disabled), blokada sprzecznych akcji podczas pracy | natywny styl Qt i `set_work_controls` |
 | **Postel's Law / Occam's Razor** | akceptujemy naturalne wejście i skróty, ale wynik jest przewidywalny; długie wyjaśnienia trafiają do tooltipów, nie do głównego formularza | `SettingsDialog` (notatka w tooltipie `Silnik`) |
 | **Tesler's Law** | złożoność (grounding, DPI, równoległość, poprawki) zostaje w Ustawieniach; główny ekran prowadzi jednym przepływem OCR → AI → eksport | podział główny ekran / Ustawienia |
 | **Serial Position Effect** | akcja główna po lewej stronie paska akcji; w dialogach „Zamknij” i „Zapisz” na końcu, z „Zapisz” jako akcją domyślną | `MainWindow`, `_scroll_body` |
@@ -37,5 +37,7 @@ strony internetowej. Wspólny styl to `UX_STYLESHEET` i `install_ux_style()` w
    `LFM3 1.7B Q4_K_M`, rewizję Pleias).
 6. Nowe kontrolki dostają teksty w `pl.json` i `en.json` oraz przechodzą
    `tests/test_ui_layout.py` (brak przyciętych kontrolek) i `tests/test_ux.py`.
-7. Nie dodawaj nowego wyjątku stylu bez uzasadnienia w tej tabeli — używaj
-   `UX_STYLESHEET`, `primary-action`, `hint-label`, `recommendation`, `stage-status`.
+7. Nie dodawaj własnego QSS wymuszającego kolory — zostaw natywny motyw Qt;
+   akcję główną wyróżniaj przez `primary-action` i `setDefault(True)`, a stany
+   i podpowiedzi przez istniejące właściwości/obiekty (`hint-label`,
+   `recommendation`, `stage-status`).

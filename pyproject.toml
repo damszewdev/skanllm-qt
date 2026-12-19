@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "skanllm-qt"
-version = "0.5.4"
+version = "0.5.5"
 description = "Qt desktop frontend for skanLLM"
 license = { text = "MIT" }
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "skanllm>=0.5.4",
+    "skanllm>=0.5.5",
     "PySide6_Essentials>=6.8,<7",
 ]
 

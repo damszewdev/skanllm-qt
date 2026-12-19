@@ -40,24 +40,16 @@ class UxGuardTests(unittest.TestCase):
             )
             code = """
 from PySide6.QtWidgets import QApplication, QGroupBox
-from skanllm_qt.qt import (
-    FirstRunDialog,
-    MainWindow,
-    SettingsDialog,
-    UX_STYLESHEET,
-    install_ux_style,
-)
+from skanllm_qt.qt import FirstRunDialog, MainWindow, SettingsDialog
 app = QApplication([])
 window = MainWindow()
-install_ux_style(app)
-assert app.styleSheet() == UX_STYLESHEET
-assert app.property("skanllm_ux_style") is True
+assert app.styleSheet() == ""
+assert app.property("skanllm_ux_style") is None
 assert window.run_all_button.objectName() == "primary-action"
+assert window.run_all_button.isDefault() is True
 assert window.files_button.shortcut().toString() == "Ctrl+O"
 assert window.run_all_button.shortcut().toString() == "Ctrl+Return"
 assert window.settings_button.shortcut().toString() == "Ctrl+,"
-assert "primary-action" in UX_STYLESHEET
-assert "stage-status" in UX_STYLESHEET
 window.set_stage_status("Gotowe", "ok")
 assert window.stage_status.property("tone") == "ok"
 assert len(window.workflow_steps) == 3
@@ -81,6 +73,7 @@ for expected in (
 ):
     assert expected in titles, titles
 assert settings.save_button.objectName() == "primary-action"
+assert settings.save_button.isDefault() is True
 assert settings.engine.toolTip() == window.t("settings.note")
 assert settings.editor_model.toolTip() == window.t("settings.editor_help")
 
