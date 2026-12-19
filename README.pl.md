@@ -57,7 +57,7 @@ repozytorium i buduje AppImage przez `scripts/build_appimage_in_container.sh`.
 Klucz publiczny do weryfikacji podpisu to
 [`packaging/appimage-signing-key.asc`](packaging/appimage-signing-key.asc).
 
-Drugi frontend: [`damszewdev/skanllm-nativeshell`](https://github.com/damszewdev/skanllm-nativeshell).
+Drugi frontend: [`damszewdev/skanLLM-nsh`](https://github.com/damszewdev/skanLLM-nsh).
 
 ## Licencja
 

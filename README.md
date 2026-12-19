@@ -57,7 +57,7 @@ GitHub release workflow live in the backend repository; the workflow checks out
 this repository and builds the AppImage from `scripts/build_appimage_in_container.sh`.
 The public signing key is [`packaging/appimage-signing-key.asc`](packaging/appimage-signing-key.asc).
 
-Other frontend: [`damszewdev/skanllm-nativeshell`](https://github.com/damszewdev/skanllm-nativeshell).
+Other frontend: [`damszewdev/skanLLM-nsh`](https://github.com/damszewdev/skanLLM-nsh).
 
 ## Licence
 
