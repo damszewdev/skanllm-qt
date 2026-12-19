@@ -27,8 +27,10 @@ pip install "skanllm[pdf] @ git+https://github.com/damszewdev/skanllm.git"
 ```
 
 The AppImage bundles both packages: inside it `skanllm-qt` opens the Qt UI,
-`skanllm` is the backend CLI, and the main AppImage binary opens the UI when
-called without arguments or runs the CLI with arguments.
+`skanllm` opens the Qt UI when called without arguments and runs the backend
+CLI with arguments, and the main AppImage binary behaves the same way. This
+keeps launchers such as AppImage Manager, which invoke the AppImage through a
+`skanllm` symlink, opening the window instead of the CLI usage error.
 
 ## Tests
 

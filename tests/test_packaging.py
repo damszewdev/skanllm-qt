@@ -20,6 +20,15 @@ class QtPackagingTests(unittest.TestCase):
         self.assertIn("Name=skanLLM", desktop)
         self.assertIn("Exec=skanllm-qt", desktop)
 
+    def test_appimage_cli_alias_opens_ui_without_arguments(self):
+        script = (ROOT / "scripts/package_appimage.sh").read_text(encoding="utf-8")
+        self.assertIn('/usr/bin/skanllm', script)
+        marker = script.index("cat > /usr/bin/skanllm <<'EOF'")
+        block = script[marker : marker + 300]
+        self.assertIn('[ "$#" -eq 0 ]', block)
+        self.assertIn("exec python3 -m skanllm_qt", block)
+        self.assertIn("exec python3 -m skanllm_cli", block)
+
     def test_appimage_build_uses_separate_backend_repo(self):
         script = (ROOT / "scripts/build_appimage_in_container.sh").read_text(encoding="utf-8")
         self.assertIn("SKANLLM_BACKEND", script)

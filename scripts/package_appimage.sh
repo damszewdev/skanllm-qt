@@ -26,6 +26,9 @@ chmod +x /usr/bin/skanllm-qt
 
 cat > /usr/bin/skanllm <<'EOF'
 #!/bin/sh
+if [ "$#" -eq 0 ]; then
+	exec python3 -m skanllm_qt
+fi
 exec python3 -m skanllm_cli "$@"
 EOF
 chmod +x /usr/bin/skanllm

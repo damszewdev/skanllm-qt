@@ -25,9 +25,11 @@ Zamiast sąsiedniego katalogu można zainstalować backend z gita:
 pip install "skanllm[pdf] @ git+https://github.com/damszewdev/skanllm.git"
 ```
 
-AppImage zawiera oba pakiety: `skanllm-qt` otwiera UI Qt, `skanllm` to CLI
-backendu, a główny plik AppImage bez argumentów otwiera UI, a z argumentami
-uruchamia CLI.
+AppImage zawiera oba pakiety: `skanllm-qt` otwiera UI Qt, `skanllm` bez
+argumentów otwiera UI Qt, a z argumentami uruchamia CLI backendu; główny plik
+AppImage działa tak samo. Dzięki temu launchery typu AppImage Manager, które
+uruchamiają AppImage przez symlink `skanllm`, otwierają okno zamiast błędu
+użycia CLI.
 
 ## Testy
 
