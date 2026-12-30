@@ -359,6 +359,40 @@ app.processEvents()
         result = subprocess.run([sys.executable, "-c", code], env=environment, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_elapsed_and_rolling_average_are_visible(self):
+        environment = dict(os.environ, QT_QPA_PLATFORM="offscreen", LANGUAGE="pl")
+        code = """
+from PySide6.QtWidgets import QApplication
+from skanllm_qt.qt import MainWindow
+app = QApplication([])
+window = MainWindow()
+window.on_progress({"type": "start", "total": 2, "total_pages": 10, "queue_elapsed_seconds": 0,
+                    "queue_pages_done": 0, "queue_pages_total": 10})
+assert "Elapsed" in window.queue_elapsed.text() and "0 s" in window.queue_elapsed.text(), window.queue_elapsed.text()
+assert window.pages_bar.maximum() == 10 and window.pages_bar.value() == 0
+assert "0/10" in window.pages_label.text(), window.pages_label.text()
+window.on_progress({"type": "page-progress", "name": "skan.pdf", "processed_pages": 3, "total_pages": 10,
+                    "elapsed_seconds": 99, "pages_per_second": 0.2, "eta_seconds": 40,
+                    "queue_elapsed_seconds": 125, "queue_pages_per_second": 0.5, "queue_eta_seconds": 30,
+                    "queue_pages_done": 7, "queue_pages_total": 10})
+assert "2 min 5 s" in window.queue_elapsed.text(), window.queue_elapsed.text()
+assert "Elapsed" in window.queue_elapsed.text(), window.queue_elapsed.text()
+assert "0,5" in window.metrics_label.text(), window.metrics_label.text()
+assert "30 s" in window.metrics_label.text(), window.metrics_label.text()
+assert "ETA kolejki" in window.queue_eta.text() and "30 s" in window.queue_eta.text(), window.queue_eta.text()
+assert window.pages_bar.value() == 7 and "7/10" in window.pages_label.text(), window.pages_label.text()
+window.on_progress({"type": "file-done", "index": 0, "name": "skan.pdf", "stage": "ocr",
+                    "queue_elapsed_seconds": 126, "queue_pages_per_second": 0.5, "queue_eta_seconds": 0,
+                    "queue_pages_done": 10, "queue_pages_total": 10})
+assert "2 min 6 s" in window.queue_elapsed.text(), window.queue_elapsed.text()
+assert window.queue_eta.text() == "", window.queue_eta.text()
+assert window.pages_bar.value() == 10 and "10/10" in window.pages_label.text(), window.pages_label.text()
+window.close()
+app.processEvents()
+"""
+        result = subprocess.run([sys.executable, "-c", code], env=environment, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_crashed_session_offers_resume_without_deleting_checkpoints(self):
         environment = dict(os.environ, QT_QPA_PLATFORM="offscreen")
         code = """

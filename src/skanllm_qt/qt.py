@@ -1781,9 +1781,12 @@ class MainWindow(QMainWindow):
         self.queue_bar.setObjectName("queue-bar")
         self.queue_label = QLabel(self.t("main.queue", current=0, total=0))
         self.queue_eta = QLabel("")
+        self.queue_elapsed = QLabel("")
+        self.queue_elapsed_seconds = None
         queue_row = QHBoxLayout()
         queue_row.addWidget(self.queue_label)
         queue_row.addStretch(1)
+        queue_row.addWidget(self.queue_elapsed)
         queue_row.addWidget(self.queue_eta)
         progress_layout.addWidget(self.progress_label)
         progress_layout.addWidget(self.progress_bar)
@@ -1810,6 +1813,16 @@ class MainWindow(QMainWindow):
         after_row.addWidget(self.after_finish_label)
         after_row.addWidget(self.after_finish, 1)
         progress_layout.addLayout(after_row)
+        self.pages_done = 0
+        self.pages_total = 0
+        self.pages_label = QLabel(self.t("main.pages_progress", done=0, total=0))
+        self.pages_label.setWordWrap(True)
+        self.pages_bar = QProgressBar()
+        self.pages_bar.setObjectName("pages-bar")
+        self.pages_bar.setRange(0, 1)
+        self.pages_bar.setValue(0)
+        progress_layout.addWidget(self.pages_label)
+        progress_layout.addWidget(self.pages_bar)
         left_scroll = QScrollArea()
         left_scroll.setWidgetResizable(True)
         left_scroll.setFrameShape(QFrame.NoFrame)
@@ -2019,6 +2032,11 @@ class MainWindow(QMainWindow):
         self.progress_group.setTitle(self.t("main.progress"))
         self.progress_label.setText(self.t("common.ready"))
         self.queue_label.setText(self.t("main.queue", current=self.queue_done, total=self.queue_total))
+        if self.queue_elapsed_seconds is not None:
+            self.queue_elapsed.setText(
+                self.t("main.queue_elapsed", time=format_eta(self.queue_elapsed_seconds))
+            )
+        self.pages_label.setText(self.t("main.pages_progress", done=self.pages_done, total=self.pages_total))
         self.metadata_summary.setText(self.t("metadata.none"))
         self.result_group.setTitle(self.t("main.result"))
         self.result.setPlaceholderText(self.t("main.result_placeholder"))
@@ -2469,7 +2487,8 @@ class MainWindow(QMainWindow):
         self.queue_bar.setRange(0, self.queue_total)
         self.queue_bar.setValue(0)
         self.queue_label.setText(self.t("main.queue", current=0, total=self.queue_total))
-        self.queue_eta.setText("")
+        self.clear_queue_times()
+        self.update_pages_progress(0, 0)
         self.progress_bar.setRange(0, 0)
         self.progress_label.setText(self.t("progress.workflow_start"))
         self.metrics_label.clear()
@@ -2522,7 +2541,7 @@ class MainWindow(QMainWindow):
         self.queue_label.setText(
             self.t("main.edit_queue", current=self.queue_bar.value(), total=self.queue_bar.maximum())
         )
-        self.queue_eta.setText("")
+        self.clear_queue_times()
         self.progress_label.setText(self.t("messages.stage_full_done"))
         self.set_stage_status(
             self.t("messages.stage_exported", count=len(self.output_paths), paths=", ".join(str(path) for path in self.output_paths[:3]))
@@ -2612,7 +2631,8 @@ class MainWindow(QMainWindow):
         self.queue_bar.setRange(0, total_items)
         self.queue_bar.setValue(0)
         self.queue_label.setText(self.t("main.queue", current=0, total=total_items))
-        self.queue_eta.setText("")
+        self.clear_queue_times()
+        self.update_pages_progress(0, 0)
         self.progress_bar.setRange(0, 0)
         self.progress_label.setText(self.t("progress.prepare"))
         self.metrics_label.clear()
@@ -2811,9 +2831,53 @@ class MainWindow(QMainWindow):
             return
         self.queue_eta.setText(self.t("main.queue_eta", time=format_eta(seconds)))
 
+    def update_queue_elapsed(self, seconds) -> None:
+        if seconds is None:
+            self.queue_elapsed_seconds = None
+            self.queue_elapsed.setText("")
+            return
+        self.queue_elapsed_seconds = max(0.0, float(seconds))
+        self.queue_elapsed.setText(
+            self.t("main.queue_elapsed", time=format_eta(self.queue_elapsed_seconds))
+        )
+
+    def clear_queue_times(self) -> None:
+        self.queue_eta.setText("")
+        self.update_queue_elapsed(None)
+
+    def update_pages_progress(self, done, total) -> None:
+        total_value = max(0, int(total or 0))
+        done_value = max(0, int(done or 0))
+        if total_value > 0:
+            done_value = min(done_value, total_value)
+        self.pages_done = done_value
+        self.pages_total = total_value
+        self.pages_bar.setRange(0, max(1, total_value))
+        self.pages_bar.setValue(done_value)
+        self.pages_label.setText(
+            self.t("main.pages_progress", done=done_value, total=total_value)
+        )
+
+    def update_page_metrics(self, pages_per_second, eta_seconds) -> None:
+        value, unit = format_speed(pages_per_second)
+        speed = f"{value:.1f}"
+        if self.t.language == "pl":
+            speed = speed.replace(".", ",")
+        unit_key = "browser.speed_unit_min" if unit == "min" else "browser.speed_unit"
+        self.metrics_label.setText(
+            self.t(
+                "browser.page_metrics",
+                speed=f"{speed} {self.t(unit_key)}",
+                eta=format_eta(eta_seconds),
+            )
+        )
+
     def on_progress(self, event: dict) -> None:
         kind = event.get("type")
         if kind == "start":
+            self.clear_queue_times()
+            if "queue_elapsed_seconds" in event:
+                self.update_queue_elapsed(event.get("queue_elapsed_seconds"))
             self.progress_bar.setRange(0, event.get("total", 1))
             self.progress_bar.setValue(0)
             total = int(event.get("total", 0) or 0)
@@ -2826,6 +2890,10 @@ class MainWindow(QMainWindow):
             total_pages = int(event.get("total_pages", 0) or 0)
             self.queue_label.setToolTip(
                 self.t("main.queue_pages", pages=total_pages) if total_pages > 0 else ""
+            )
+            self.update_pages_progress(
+                event.get("queue_pages_done", 0),
+                event.get("queue_pages_total", total_pages),
             )
             self.progress_label.setText(self.t("progress.preparing"))
         elif kind == "file-loading":
@@ -2849,23 +2917,32 @@ class MainWindow(QMainWindow):
             total = self.queue_total or len(self.files)
             self.queue_label.setText(self.t("main.queue", current=self.queue_done, total=total))
             self.update_queue_eta(event.get("queue_eta_seconds"))
+            if "queue_elapsed_seconds" in event:
+                self.update_queue_elapsed(event.get("queue_elapsed_seconds"))
+            if "queue_pages_done" in event and "queue_pages_total" in event:
+                self.update_pages_progress(event.get("queue_pages_done"), event.get("queue_pages_total"))
+            if event.get("queue_pages_per_second") is not None:
+                eta = event.get("queue_eta_seconds")
+                self.update_page_metrics(event.get("queue_pages_per_second"), 0 if eta is None else eta)
         elif kind == "page-progress":
             total = event.get("total_pages", 1)
             self.progress_bar.setRange(0, total)
             self.progress_bar.setValue(event.get("processed_pages", 0))
             self.progress_label.setText(f"{event.get('name', '')}: {event.get('processed_pages', 0)}/{total}")
-            value, unit = format_speed(event.get("pages_per_second", 0))
-            speed = f"{value:.1f}"
-            if self.t.language == "pl":
-                speed = speed.replace(".", ",")
-            unit_key = "browser.speed_unit_min" if unit == "min" else "browser.speed_unit"
-            self.metrics_label.setText(
-                self.t(
-                    "browser.page_metrics",
-                    speed=f"{speed} {self.t(unit_key)}",
-                    eta=format_eta(event.get("eta_seconds", 0)),
-                )
-            )
+            elapsed = event.get("queue_elapsed_seconds")
+            if elapsed is None:
+                elapsed = event.get("elapsed_seconds")
+            if elapsed is not None:
+                self.update_queue_elapsed(elapsed)
+            if "queue_pages_done" in event and "queue_pages_total" in event:
+                self.update_pages_progress(event.get("queue_pages_done"), event.get("queue_pages_total"))
+            speed_value = event.get("queue_pages_per_second")
+            if speed_value is None:
+                speed_value = event.get("pages_per_second", 0)
+            eta_value = event.get("queue_eta_seconds")
+            if eta_value is None:
+                eta_value = event.get("eta_seconds", 0)
+            self.update_page_metrics(speed_value, eta_value)
             self.update_queue_eta(event.get("queue_eta_seconds"))
         elif kind == "pdf-progress":
             total = max(1, int(event.get("total", 1) or 1))
@@ -2893,6 +2970,16 @@ class MainWindow(QMainWindow):
         elif kind == "flow-warning":
             self.metrics_label.setText(event.get("message", ""))
             self.progress_label.setText(event.get("message", ""))
+        elif kind == "paused":
+            if "queue_pages_done" in event and "queue_pages_total" in event:
+                self.update_pages_progress(event.get("queue_pages_done"), event.get("queue_pages_total"))
+            if "queue_elapsed_seconds" in event:
+                self.update_queue_elapsed(event.get("queue_elapsed_seconds"))
+            if "queue_pages_per_second" in event:
+                eta = event.get("queue_eta_seconds")
+                if eta is None:
+                    eta = event.get("eta_seconds", 0)
+                self.update_page_metrics(event.get("queue_pages_per_second"), eta)
         elif kind == "workflow-stage":
             stage_key = event.get("stage_key")
             self.progress_label.setText(self.t(stage_key) if stage_key else event.get("stage", ""))
@@ -2902,7 +2989,7 @@ class MainWindow(QMainWindow):
             self.queue_bar.setRange(0, total)
             self.queue_bar.setValue(0)
             self.queue_label.setText(self.t("main.edit_queue", current=0, total=total))
-            self.queue_eta.setText("")
+            self.clear_queue_times()
             self.progress_bar.setRange(0, pages)
             self.progress_bar.setValue(0)
             self.progress_label.setText(self.t("progress.fix_flow"))
@@ -2916,7 +3003,7 @@ class MainWindow(QMainWindow):
             self.queue_label.setText(
                 self.t("main.edit_document", current=index + 1, total=total, name=name, pages=pages)
             )
-            self.queue_eta.setText("")
+            self.clear_queue_times()
             self.progress_bar.setRange(0, pages)
             self.progress_bar.setValue(0)
             self.progress_label.setText(name)
@@ -3107,7 +3194,7 @@ class MainWindow(QMainWindow):
         self.queue_label.setText(
             self.t("main.edit_queue", current=self.queue_bar.value(), total=self.queue_bar.maximum())
         )
-        self.queue_eta.setText("")
+        self.clear_queue_times()
         self.progress_label.setText(self.t("messages.stage_edit_done"))
         self.set_stage_status(self.t("messages.stage_edit_done"), "ok")
         self.set_workflow_step(2, {0, 1})
