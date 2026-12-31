@@ -2530,9 +2530,23 @@ class MainWindow(QMainWindow):
         self.output_paths = [Path(path) for path in payload.get("paths", [])]
         self.last_names = [safe_stem(document.name) for document in self.last_export_documents]
         if self.last_export_documents:
-            self.last_markdown = combine_markdown(
-                document_markdown(document) for document in self.last_export_documents
-            )
+            if len(self.last_export_documents) <= 20:
+                self.last_markdown = combine_markdown(
+                    document_markdown(document) for document in self.last_export_documents
+                )
+            else:
+                parts: list[str] = []
+                total = 0
+                for document in self.last_export_documents:
+                    text = document_markdown(document)
+                    parts.append(text)
+                    total += len(text)
+                    release = getattr(document, "release", None)
+                    if callable(release):
+                        release()
+                    if total >= 200000:
+                        break
+                self.last_markdown = "\n\n".join(parts)
             self.result.setPlainText(self.last_markdown[:200000])
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(100)
@@ -2807,6 +2821,9 @@ class MainWindow(QMainWindow):
                     **options,
                 )
             )
+            release = getattr(document, "release", None)
+            if callable(release):
+                release()
         return paths
 
     def export_finished(self, paths: list[Path]) -> None:
