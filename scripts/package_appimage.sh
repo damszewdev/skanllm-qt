@@ -18,29 +18,16 @@ if [ "$actual" != "$expected" ]; then
 fi
 chmod +x "$quick"
 
-cat > /usr/bin/skanllm-qt <<'EOF'
-#!/bin/sh
-exec python3 -m skanllm_qt "$@"
-EOF
-chmod +x /usr/bin/skanllm-qt
-
-cat > /usr/bin/skanllm <<'EOF'
+for name in skanllm skanllm-qt skanllm-appimage; do
+cat > "/usr/bin/$name" <<'EOF'
 #!/bin/sh
 if [ "$#" -eq 0 ]; then
 	exec python3 -m skanllm_qt
 fi
 exec python3 -m skanllm_cli "$@"
 EOF
-chmod +x /usr/bin/skanllm
-
-cat > /usr/bin/skanllm-appimage <<'EOF'
-#!/bin/sh
-if [ "$#" -eq 0 ]; then
-	exec python3 -m skanllm_qt
-fi
-exec python3 -m skanllm_cli "$@"
-EOF
-chmod +x /usr/bin/skanllm-appimage
+chmod +x "/usr/bin/$name"
+done
 install -Dm644 desktop/skanllm.desktop \
 	/usr/share/applications/skanllm.desktop
 for size in 32 128 256 512; do

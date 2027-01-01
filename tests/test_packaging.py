@@ -20,10 +20,10 @@ class QtPackagingTests(unittest.TestCase):
         self.assertIn("Name=skanLLM", desktop)
         self.assertIn("Exec=skanllm-qt", desktop)
 
-    def test_appimage_cli_alias_opens_ui_without_arguments(self):
+    def test_appimage_launchers_dispatch_cli_with_arguments(self):
         script = (ROOT / "scripts/package_appimage.sh").read_text(encoding="utf-8")
-        self.assertIn('/usr/bin/skanllm', script)
-        marker = script.index("cat > /usr/bin/skanllm <<'EOF'")
+        self.assertIn("for name in skanllm skanllm-qt skanllm-appimage; do", script)
+        marker = script.index('cat > "/usr/bin/$name" <<\'EOF\'')
         block = script[marker : marker + 300]
         self.assertIn('[ "$#" -eq 0 ]', block)
         self.assertIn("exec python3 -m skanllm_qt", block)

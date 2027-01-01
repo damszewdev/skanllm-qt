@@ -26,11 +26,11 @@ Instead of the sibling checkout you can install the backend from git:
 pip install "skanllm[pdf] @ git+https://github.com/damszewdev/skanllm.git"
 ```
 
-The AppImage bundles both packages: inside it `skanllm-qt` opens the Qt UI,
-`skanllm` opens the Qt UI when called without arguments and runs the backend
-CLI with arguments, and the main AppImage binary behaves the same way. This
-keeps launchers such as AppImage Manager, which invoke the AppImage through a
-`skanllm` symlink, opening the window instead of the CLI usage error.
+The AppImage bundles both packages: inside it `skanllm`, `skanllm-qt` and the
+main AppImage binary all open the Qt UI without arguments and run the backend
+CLI with arguments, regardless of the filename or symlink used to launch it.
+This keeps launchers such as AppImage Manager opening the window instead of
+the CLI usage error.
 
 ## Tests
 
