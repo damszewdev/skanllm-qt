@@ -301,6 +301,35 @@ app.processEvents()
         result = subprocess.run([sys.executable, "-c", code], env=environment, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_edit_worker_publishes_redaction_before_export(self):
+        environment = dict(os.environ, QT_QPA_PLATFORM="offscreen", LANGUAGE="pl")
+        code = """
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from PySide6.QtWidgets import QApplication
+from skanllm_qt.qt import EditWorker, Settings
+from skanllm_core.export import ExportDocument
+app = QApplication([])
+with TemporaryDirectory() as directory:
+    root = Path(directory)
+    document = ExportDocument("ksiazka.html", [], markdown_pages=["# Strona"])
+    worker = EditWorker(
+        [document],
+        Settings(fix_flow=True, flow_qwen=False, export_ocr_formats=True),
+        output_dir=root,
+        filename="wynik",
+    )
+    with patch("skanllm_qt.qt.edit_documents", return_value=[]):
+        worker.run()
+    assert (root / "redaction" / "wynik.html").is_file()
+    assert (root / "redaction" / "wynik.dclg").is_file()
+    assert not (root / "export").exists()
+    worker.deleteLater()
+"""
+        result = subprocess.run([sys.executable, "-c", code], env=environment, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_after_finish_options_and_notifications(self):
         environment = dict(os.environ, QT_QPA_PLATFORM="offscreen", LANGUAGE="pl")
         code = """

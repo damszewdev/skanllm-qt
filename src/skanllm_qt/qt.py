@@ -66,6 +66,7 @@ from skanllm_core.pipeline import (
     edit_documents,
     export_bundle,
     managed_local_server,
+    write_redaction,
 )
 
 SUPPORTED_SUFFIXES = {".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".tif", ".tiff", ".bmp"}
@@ -729,10 +730,25 @@ class EditWorker(QThread):
     result = Signal(dict)
     failed = Signal(str)
 
-    def __init__(self, documents: list[ExportDocument], settings: Settings):
+    def __init__(
+        self,
+        documents: list[ExportDocument],
+        settings: Settings,
+        *,
+        output_dir: Path | None = None,
+        filename: str = "document",
+        batch: bool = False,
+        metadata: DocumentMetadata | None = None,
+        names: list[str] | None = None,
+    ):
         super().__init__()
         self.documents = documents
         self.settings = settings
+        self.output_dir = output_dir
+        self.filename = filename
+        self.batch = batch
+        self.metadata = metadata
+        self.names = list(names or [])
 
     def run(self) -> None:
         try:
@@ -741,6 +757,35 @@ class EditWorker(QThread):
                 run_config(self.settings),
                 progress=self.progress.emit,
             )
+            if self.output_dir is not None and self.documents:
+                options = {
+                    "chunk_pages": self.settings.pandoc_chunk_pages,
+                    "webp_images": self.settings.webp_images,
+                    "two_bit_images": self.settings.two_bit_images,
+                    "two_bit_cover": self.settings.two_bit_cover,
+                    "include_images": self.settings.grounding,
+                    "toc": self.settings.fixes.toc,
+                    "keep_ocr_formats": self.settings.export_ocr_formats,
+                    "metadata": self.metadata,
+                }
+                if not self.batch:
+                    write_redaction(
+                        self.documents,
+                        self.output_dir,
+                        safe_stem(self.filename),
+                        **options,
+                    )
+                else:
+                    used: set[str] = set()
+                    for index, document in enumerate(self.documents):
+                        base = self.names[index] if index < len(self.names) else safe_stem(document.name)
+                        stem = base
+                        serial = 2
+                        while stem.casefold() in used:
+                            stem = f"{base}-{serial}"
+                            serial += 1
+                        used.add(stem.casefold())
+                        write_redaction([document], self.output_dir, stem, **options)
         except Exception as error:  # noqa: BLE001 - shown to the user
             self.failed.emit(str(error))
         else:
@@ -3353,7 +3398,15 @@ class MainWindow(QMainWindow):
         self.set_stage_status(self.t("messages.stage_edit_running"), "working")
         self.stage_success = False
         self.set_workflow_step(1, {0})
-        self.edit_worker = EditWorker(list(self.last_export_documents), self.settings)
+        self.edit_worker = EditWorker(
+            list(self.last_export_documents),
+            self.settings,
+            output_dir=Path(self.output_dir.text()).expanduser(),
+            filename=self.filename.text().strip() or self.t("main.untitled"),
+            batch=self.batch.isChecked(),
+            metadata=self.metadata,
+            names=list(self.last_names),
+        )
         self.edit_worker.progress.connect(self.on_progress)
         self.edit_worker.result.connect(self.on_edit_result)
         self.edit_worker.failed.connect(self.on_edit_failed)
