@@ -48,6 +48,12 @@ class QtTests(unittest.TestCase):
                 fix_flow=True,
                 flow_qwen=True,
                 webp_images=True,
+                two_bit_input=True,
+                two_bit_images=True,
+                two_bit_cover=True,
+                fallback_ocr=True,
+                fallback_engine_2="chandra",
+                fallback_engine_3="pleias",
             )
             with patch("skanllm_qt.qt.QSettings", return_value=store):
                 save_settings(settings)
@@ -61,6 +67,9 @@ class QtTests(unittest.TestCase):
             self.assertIn("fix-flow", summary)
             self.assertIn("LFM3 1.7B Q4_K_M", summary)
             self.assertIn("WebP", summary)
+            self.assertIn("2-bit input", summary)
+            self.assertIn("2-bit images", summary)
+            self.assertIn("2-bit cover", summary)
 
     def test_first_time_setup_dialog_uses_hardware_recommendations(self):
         environment = dict(os.environ, QT_QPA_PLATFORM="offscreen", LANGUAGE="pl")
@@ -368,7 +377,7 @@ app = QApplication([])
 window = MainWindow()
 window.on_progress({"type": "start", "total": 2, "total_pages": 10, "queue_elapsed_seconds": 0,
                     "queue_pages_done": 0, "queue_pages_total": 10})
-assert "Elapsed" in window.queue_elapsed.text() and "0 s" in window.queue_elapsed.text(), window.queue_elapsed.text()
+assert "Czas" in window.queue_elapsed.text() and "0 s" in window.queue_elapsed.text(), window.queue_elapsed.text()
 assert window.pages_bar.maximum() == 10 and window.pages_bar.value() == 0
 assert "0/10" in window.pages_label.text(), window.pages_label.text()
 window.on_progress({"type": "page-progress", "name": "skan.pdf", "processed_pages": 3, "total_pages": 10,
@@ -376,9 +385,9 @@ window.on_progress({"type": "page-progress", "name": "skan.pdf", "processed_page
                     "queue_elapsed_seconds": 125, "queue_pages_per_second": 0.5, "queue_eta_seconds": 30,
                     "queue_pages_done": 7, "queue_pages_total": 10})
 assert "2 min 5 s" in window.queue_elapsed.text(), window.queue_elapsed.text()
-assert "Elapsed" in window.queue_elapsed.text(), window.queue_elapsed.text()
+assert "Czas" in window.queue_elapsed.text(), window.queue_elapsed.text()
 assert "0,5" in window.metrics_label.text(), window.metrics_label.text()
-assert "30 s" in window.metrics_label.text(), window.metrics_label.text()
+assert "ETA" not in window.metrics_label.text(), window.metrics_label.text()
 assert "ETA kolejki" in window.queue_eta.text() and "30 s" in window.queue_eta.text(), window.queue_eta.text()
 assert window.pages_bar.value() == 7 and "7/10" in window.pages_label.text(), window.pages_label.text()
 window.on_progress({"type": "file-done", "index": 0, "name": "skan.pdf", "stage": "ocr",
@@ -387,6 +396,42 @@ window.on_progress({"type": "file-done", "index": 0, "name": "skan.pdf", "stage"
 assert "2 min 6 s" in window.queue_elapsed.text(), window.queue_elapsed.text()
 assert window.queue_eta.text() == "", window.queue_eta.text()
 assert window.pages_bar.value() == 10 and "10/10" in window.pages_label.text(), window.pages_label.text()
+window.close()
+app.processEvents()
+"""
+        result = subprocess.run([sys.executable, "-c", code], env=environment, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_elapsed_ticks_in_real_time_and_freezes_on_pause(self):
+        environment = dict(os.environ, QT_QPA_PLATFORM="offscreen", LANGUAGE="pl")
+        code = """
+from PySide6.QtWidgets import QApplication
+import skanllm_qt.qt as qtmod
+from skanllm_qt.qt import MainWindow
+now = [100.0]
+qtmod.time.monotonic = lambda: now[0]
+app = QApplication([])
+window = MainWindow()
+window.on_progress({"type": "start", "total": 1, "total_pages": 10, "queue_elapsed_seconds": 0})
+assert "0 s" in window.queue_elapsed.text(), window.queue_elapsed.text()
+now[0] += 5
+window.tick_elapsed()
+assert "5 s" in window.queue_elapsed.text(), window.queue_elapsed.text()
+window.update_queue_elapsed(4.6)
+assert "5 s" in window.queue_elapsed.text(), window.queue_elapsed.text()
+now[0] += 3
+window.on_progress({"type": "paused", "message": "pauza", "queue_elapsed_seconds": 8})
+assert not window.elapsed_timer.isActive()
+now[0] += 20
+window.tick_elapsed()
+assert "8 s" in window.queue_elapsed.text(), window.queue_elapsed.text()
+window.on_progress({"type": "start", "total": 1, "total_pages": 10, "queue_elapsed_seconds": 0})
+assert "0 s" in window.queue_elapsed.text(), window.queue_elapsed.text()
+now[0] += 2
+window.tick_elapsed()
+assert "2 s" in window.queue_elapsed.text(), window.queue_elapsed.text()
+window.update_queue_elapsed(0)
+assert "0 s" in window.queue_elapsed.text(), window.queue_elapsed.text()
 window.close()
 app.processEvents()
 """
@@ -421,6 +466,45 @@ with TemporaryDirectory() as directory:
 
     assert calls == [True], calls
     assert (Path(directory) / ".skanllm-session").exists()
+    window.close()
+app.processEvents()
+"""
+        result = subprocess.run([sys.executable, "-c", code], env=environment, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_full_workflow_session_resume_continues_full_run(self):
+        environment = dict(os.environ, QT_QPA_PLATFORM="offscreen", LANGUAGE="pl")
+        code = """
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from PySide6.QtWidgets import QApplication
+from skanllm_qt import qt
+from skanllm_qt.qt import MainWindow
+from skanllm_core.session import OcrSession
+app = QApplication([])
+with TemporaryDirectory() as directory:
+    output = Path(directory) / "wyniki"
+    output.mkdir()
+    session = OcrSession(output, source="ksiazka.pdf", full_workflow=True)
+    session.start()
+    session.save(0, "ksiazka.pdf", "<html>strona</html>", pages=1, complete=False)
+    session_dir = output / ".skanllm-session"
+
+    window = MainWindow()
+    window.output_dir.setText(str(output))
+    calls = []
+    window.run_ocr = lambda resume=False: calls.append(("ocr", resume))
+    window.run_all = lambda resume=False: calls.append(("all", resume))
+    with patch.object(window, "_ask_recovery", return_value="resume"):
+        window.offer_session_recovery()
+    assert calls == [("all", True)], calls
+
+    with patch.object(qt, "pick_directory", return_value=[str(session_dir)]):
+        window.choose_session()
+    calls.clear()
+    window.resume_session()
+    assert calls == [("all", True)], calls
     window.close()
 app.processEvents()
 """
@@ -702,9 +786,36 @@ settings.export_ocr.setChecked(False)
 assert settings.values().export_ocr_formats is False
 settings.export_ocr.setChecked(True)
 assert settings.force_missed_ocr.isChecked() is False
+assert not settings.fallback_ocr.isEnabled()
+assert settings.fallback_engine_2.currentData() == "chandra"
+assert settings.fallback_engine_3.currentData() == "pleias"
+assert not settings.fallback_engine_2.isEnabled()
 settings.force_missed_ocr.setChecked(True)
+assert settings.fallback_ocr.isEnabled()
 assert settings.values().force_missed_ocr is True
+assert settings.fallback_ocr.isChecked() is False
+assert not settings.fallback_engine_2.isEnabled()
+settings.fallback_ocr.setChecked(True)
+assert settings.fallback_engine_2.isEnabled()
+assert settings.fallback_engine_3.isEnabled()
+settings.fallback_engine_2.setCurrentIndex(settings.fallback_engine_2.findData("lighton"))
+settings.fallback_engine_3.setCurrentIndex(settings.fallback_engine_3.findData(""))
+values = settings.values()
+assert values.fallback_ocr is True
+assert values.fallback_engine_2 == "lighton"
+assert values.fallback_engine_3 == ""
 settings.force_missed_ocr.setChecked(False)
+assert not settings.fallback_ocr.isEnabled()
+assert not settings.fallback_engine_2.isEnabled()
+assert settings.two_bit_input.isChecked() is False
+assert settings.two_bit_images.isChecked() is False
+assert settings.two_bit_cover.isChecked() is False
+settings.two_bit_input.setChecked(True)
+settings.two_bit_images.setChecked(True)
+settings.two_bit_cover.setChecked(True)
+assert settings.values().two_bit_input is True
+assert settings.values().two_bit_images is True
+assert settings.values().two_bit_cover is True
 assert values.language == "system"
 settings.parallel.setValue(12)
 settings.dpi.setValue(300)

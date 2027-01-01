@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import json
 import threading
+import time
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Callable
@@ -196,9 +197,15 @@ class Settings:
     flow_thinking: bool = False
     flow_model: str = DEFAULT_EDITOR_MODEL
     webp_images: bool = True
+    two_bit_input: bool = False
+    two_bit_images: bool = False
+    two_bit_cover: bool = False
     export_ocr_formats: bool = True
     repair_empty: bool = True
     force_missed_ocr: bool = False
+    fallback_ocr: bool = False
+    fallback_engine_2: str = "chandra"
+    fallback_engine_3: str = "pleias"
     notifications: bool = True
     language: str = "system"
     fixes: Fixes = field(default_factory=Fixes)
@@ -237,6 +244,9 @@ def run_config(
         batch=batch,
         pandoc_chunk_pages=settings.pandoc_chunk_pages,
         webp_images=settings.webp_images if webp_images is None else webp_images,
+        two_bit_input=settings.two_bit_input,
+        two_bit_images=settings.two_bit_images,
+        two_bit_cover=settings.two_bit_cover,
         grounding=settings.grounding,
         fix_flow=settings.fix_flow if fix_flow is None else fix_flow,
         flow_qwen=settings.flow_qwen if flow_qwen is None else flow_qwen,
@@ -249,6 +259,9 @@ def run_config(
         resume=resume,
         repair_empty=settings.repair_empty,
         force_missed_ocr=settings.force_missed_ocr,
+        fallback_ocr=settings.fallback_ocr,
+        fallback_engine_2=settings.fallback_engine_2,
+        fallback_engine_3=settings.fallback_engine_3,
         auto_edit=auto_edit,
         auto_export=auto_export,
     )
@@ -302,9 +315,18 @@ def load_settings() -> Settings:
     settings.flow_thinking = as_bool(settings.flow_thinking)
     settings.flow_model = settings.flow_model if settings.flow_model in EDITOR_MODELS else DEFAULT_EDITOR_MODEL
     settings.webp_images = True
+    settings.two_bit_input = as_bool(settings.two_bit_input)
+    settings.two_bit_images = as_bool(settings.two_bit_images)
+    settings.two_bit_cover = as_bool(settings.two_bit_cover)
     settings.export_ocr_formats = as_bool(settings.export_ocr_formats)
     settings.repair_empty = as_bool(settings.repair_empty)
     settings.force_missed_ocr = as_bool(settings.force_missed_ocr)
+    settings.fallback_ocr = as_bool(settings.fallback_ocr)
+    for name, default in (("fallback_engine_2", "chandra"), ("fallback_engine_3", "pleias")):
+        value = str(getattr(settings, name) or "")
+        if value and value not in engines.NAMES:
+            value = default
+        setattr(settings, name, value)
     settings.notifications = as_bool(settings.notifications)
     return settings
 
@@ -516,6 +538,12 @@ def settings_summary(settings: Settings) -> str:
         flags.append(editor_model(settings.flow_model).label)
     if settings.webp_images:
         flags.append("WebP")
+    if settings.two_bit_input:
+        flags.append("2-bit input")
+    if settings.two_bit_images:
+        flags.append("2-bit images")
+    if settings.two_bit_cover:
+        flags.append("2-bit cover")
     return " · ".join([model_label(settings), *flags])
 
 
@@ -1205,7 +1233,7 @@ class SettingsDialog(QDialog):
         self.t = translator
         self.setWindowTitle(self.t("settings.title"))
         self.setMinimumWidth(560)
-        self.resize(640, 720)
+        self.resize(640, 960)
         self.settings = settings
         outer = QVBoxLayout(self)
         scroll = QScrollArea()
@@ -1254,6 +1282,15 @@ class SettingsDialog(QDialog):
         self.pandoc.setValue(settings.pandoc_chunk_pages)
         self.grounding = QCheckBox(self.t("settings.grounding"))
         self.grounding.setChecked(settings.grounding)
+        self.two_bit_input = QCheckBox(self.t("settings.two_bit_input"))
+        self.two_bit_input.setChecked(settings.two_bit_input)
+        self.two_bit_input.setToolTip(self.t("settings.two_bit_input_help"))
+        self.two_bit_images = QCheckBox(self.t("settings.two_bit_images"))
+        self.two_bit_images.setChecked(settings.two_bit_images)
+        self.two_bit_images.setToolTip(self.t("settings.two_bit_images_help"))
+        self.two_bit_cover = QCheckBox(self.t("settings.two_bit_cover"))
+        self.two_bit_cover.setChecked(settings.two_bit_cover)
+        self.two_bit_cover.setToolTip(self.t("settings.two_bit_cover_help"))
         self.fix_flow = QCheckBox(self.t("settings.fix_flow"))
         self.fix_flow.setChecked(settings.fix_flow)
         self.export_ocr = QCheckBox(self.t("settings.export_ocr"))
@@ -1264,6 +1301,20 @@ class SettingsDialog(QDialog):
         self.force_missed_ocr = QCheckBox(self.t("settings.force_missed_ocr"))
         self.force_missed_ocr.setChecked(settings.force_missed_ocr)
         self.force_missed_ocr.setToolTip(self.t("settings.force_missed_ocr_help"))
+        self.fallback_ocr = QCheckBox(self.t("settings.fallback_ocr"))
+        self.fallback_ocr.setChecked(settings.fallback_ocr)
+        self.fallback_ocr.setToolTip(self.t("settings.fallback_ocr_help"))
+        self.fallback_engine_2 = QComboBox()
+        self.fallback_engine_3 = QComboBox()
+        for combo, value, default in (
+            (self.fallback_engine_2, settings.fallback_engine_2, "chandra"),
+            (self.fallback_engine_3, settings.fallback_engine_3, "pleias"),
+        ):
+            combo.addItem(self.t("settings.fallback_none"), "")
+            for engine in engines.all():
+                combo.addItem(engine.settings_label or engine.label, engine.key)
+            combo.setCurrentIndex(max(0, combo.findData(value if value else default)))
+            combo.setToolTip(self.t("settings.fallback_engine_help"))
         self.notifications = QCheckBox(self.t("settings.notifications"))
         self.notifications.setChecked(settings.notifications)
         self.notifications.setToolTip(self.t("settings.notifications_help"))
@@ -1286,8 +1337,12 @@ class SettingsDialog(QDialog):
         ocr_form.addRow(label("settings.parallel"), self.parallel)
         ocr_form.addRow(label("settings.dpi"), self.dpi)
         ocr_form.addRow(self.grounding)
+        ocr_form.addRow(self.two_bit_input)
         ocr_form.addRow(self.repair_empty)
         ocr_form.addRow(self.force_missed_ocr)
+        ocr_form.addRow(self.fallback_ocr)
+        ocr_form.addRow(label("settings.fallback_engine_2"), self.fallback_engine_2)
+        ocr_form.addRow(label("settings.fallback_engine_3"), self.fallback_engine_3)
         ramalama_link = QLabel(f'<a href="https://ramalama.ai/">{self.t("settings.ramalama_setup")}</a>')
         ramalama_link.setOpenExternalLinks(True)
         ramalama_link.setWordWrap(True)
@@ -1308,6 +1363,8 @@ class SettingsDialog(QDialog):
         output_group, output_form = add_group("settings.group_output")
         output_form.addRow(label("settings.language"), self.language)
         output_form.addRow(label("settings.pandoc_pages"), self.pandoc)
+        output_form.addRow(self.two_bit_images)
+        output_form.addRow(self.two_bit_cover)
         output_form.addRow(self.export_ocr)
         output_form.addRow(self.notifications)
 
@@ -1329,6 +1386,8 @@ class SettingsDialog(QDialog):
         self.engine.currentIndexChanged.connect(self.update_fields)
         self.fix_flow.toggled.connect(self.update_fields)
         self.editor_active.toggled.connect(self.update_fields)
+        self.force_missed_ocr.toggled.connect(self.update_fields)
+        self.fallback_ocr.toggled.connect(self.update_fields)
         self.restore_defaults.clicked.connect(self.restore_default_values)
         self.save_button.clicked.connect(self.save)
         self.close_button.clicked.connect(self.reject)
@@ -1340,6 +1399,12 @@ class SettingsDialog(QDialog):
         self.dpi.setValue(defaults.dpi)
         self.pandoc.setValue(defaults.pandoc_chunk_pages)
         self.force_missed_ocr.setChecked(defaults.force_missed_ocr)
+        self.fallback_ocr.setChecked(defaults.fallback_ocr)
+        self.fallback_engine_2.setCurrentIndex(max(0, self.fallback_engine_2.findData(defaults.fallback_engine_2)))
+        self.fallback_engine_3.setCurrentIndex(max(0, self.fallback_engine_3.findData(defaults.fallback_engine_3)))
+        self.two_bit_input.setChecked(defaults.two_bit_input)
+        self.two_bit_images.setChecked(defaults.two_bit_images)
+        self.two_bit_cover.setChecked(defaults.two_bit_cover)
         self.update_fields()
 
     def manage_models(self) -> None:
@@ -1365,9 +1430,15 @@ class SettingsDialog(QDialog):
             flow_thinking=self.editor_thinking.isChecked(),
             flow_model=self.editor_model.currentData(),
             webp_images=True,
+            two_bit_input=self.two_bit_input.isChecked(),
+            two_bit_images=self.two_bit_images.isChecked(),
+            two_bit_cover=self.two_bit_cover.isChecked(),
             export_ocr_formats=self.export_ocr.isChecked(),
             repair_empty=self.repair_empty.isChecked(),
             force_missed_ocr=self.force_missed_ocr.isChecked(),
+            fallback_ocr=self.fallback_ocr.isChecked(),
+            fallback_engine_2=self.fallback_engine_2.currentData(),
+            fallback_engine_3=self.fallback_engine_3.currentData(),
             notifications=self.notifications.isChecked(),
             language=self.language.currentData(),
             fixes=self.fixes,
@@ -1378,6 +1449,11 @@ class SettingsDialog(QDialog):
         self.parallel.setEnabled(adapter.uses_parallel)
         self.dpi.setEnabled(adapter.uses_dpi)
         self.grounding.setEnabled(adapter.supports_grounding)
+        missed_ocr = self.force_missed_ocr.isChecked()
+        self.fallback_ocr.setEnabled(missed_ocr)
+        fallback = missed_ocr and self.fallback_ocr.isChecked()
+        self.fallback_engine_2.setEnabled(fallback)
+        self.fallback_engine_3.setEnabled(fallback)
         self.editor_active.setEnabled(self.fix_flow.isChecked())
         self.editor_thinking.setEnabled(self.fix_flow.isChecked() and self.editor_active.isChecked())
         self.editor_model.setEnabled(self.fix_flow.isChecked() and self.editor_active.isChecked())
@@ -1772,27 +1848,55 @@ class MainWindow(QMainWindow):
 
         self.progress_group = QGroupBox(self.t("main.progress"))
         progress_layout = QVBoxLayout(self.progress_group)
-        self.progress_bar = QProgressBar()
+        progress_layout.setSpacing(6)
+
         self.progress_label = QLabel(self.t("common.ready"))
         self.progress_label.setWordWrap(True)
-        self.metrics_label = QLabel("")
-        self.metrics_label.setWordWrap(True)
+        self.progress_label.setObjectName("progress-stage")
+        self.progress_bar = QProgressBar()
+        progress_layout.addWidget(self.progress_label)
+        progress_layout.addWidget(self.progress_bar)
+
         self.queue_bar = QProgressBar()
         self.queue_bar.setObjectName("queue-bar")
         self.queue_label = QLabel(self.t("main.queue", current=0, total=0))
+        progress_layout.addWidget(self.queue_label)
+        progress_layout.addWidget(self.queue_bar)
+
+        self.pages_done = 0
+        self.pages_total = 0
+        self.pages_label = QLabel(self.t("main.pages_progress", done=0, total=0))
+        self.pages_label.setWordWrap(True)
+        self.pages_bar = QProgressBar()
+        self.pages_bar.setObjectName("pages-bar")
+        self.pages_bar.setRange(0, 1)
+        self.pages_bar.setValue(0)
+        progress_layout.addWidget(self.pages_label)
+        progress_layout.addWidget(self.pages_bar)
+
+        self.metrics_label = QLabel("")
+        self.metrics_label.setWordWrap(True)
         self.queue_eta = QLabel("")
         self.queue_elapsed = QLabel("")
         self.queue_elapsed_seconds = None
-        queue_row = QHBoxLayout()
-        queue_row.addWidget(self.queue_label)
-        queue_row.addStretch(1)
-        queue_row.addWidget(self.queue_elapsed)
-        queue_row.addWidget(self.queue_eta)
-        progress_layout.addWidget(self.progress_label)
-        progress_layout.addWidget(self.progress_bar)
-        progress_layout.addWidget(self.metrics_label)
-        progress_layout.addLayout(queue_row)
-        progress_layout.addWidget(self.queue_bar)
+        self._elapsed_base: float | None = None
+        self._elapsed_anchor: float | None = None
+        self._elapsed_ticking = False
+        self.elapsed_timer = QTimer(self)
+        self.elapsed_timer.setInterval(1000)
+        self.elapsed_timer.timeout.connect(self.tick_elapsed)
+        stats_row = QHBoxLayout()
+        stats_row.setSpacing(12)
+        stats_row.addWidget(self.metrics_label)
+        stats_row.addStretch(1)
+        stats_row.addWidget(self.queue_elapsed)
+        stats_row.addWidget(self.queue_eta)
+        progress_layout.addLayout(stats_row)
+        controls_divider = QFrame()
+        controls_divider.setFrameShape(QFrame.HLine)
+        controls_divider.setFrameShadow(QFrame.Sunken)
+        progress_layout.addWidget(controls_divider)
+
         self.pause_button = QPushButton(self.t("main.pause"))
         self.pause_button.setEnabled(False)
         self.pause_button.setToolTip(self.t("main.pause_help"))
@@ -1813,16 +1917,6 @@ class MainWindow(QMainWindow):
         after_row.addWidget(self.after_finish_label)
         after_row.addWidget(self.after_finish, 1)
         progress_layout.addLayout(after_row)
-        self.pages_done = 0
-        self.pages_total = 0
-        self.pages_label = QLabel(self.t("main.pages_progress", done=0, total=0))
-        self.pages_label.setWordWrap(True)
-        self.pages_bar = QProgressBar()
-        self.pages_bar.setObjectName("pages-bar")
-        self.pages_bar.setRange(0, 1)
-        self.pages_bar.setValue(0)
-        progress_layout.addWidget(self.pages_label)
-        progress_layout.addWidget(self.pages_bar)
         left_scroll = QScrollArea()
         left_scroll.setWidgetResizable(True)
         left_scroll.setFrameShape(QFrame.NoFrame)
@@ -1949,7 +2043,10 @@ class MainWindow(QMainWindow):
             self.input_tabs.setCurrentIndex(0)
             if session.source:
                 self.filename.setText(safe_stem(Path(session.source).stem))
-            self.run_ocr(resume=True)
+            if getattr(session, "full_workflow", False):
+                self.run_all(resume=True)
+            else:
+                self.run_ocr(resume=True)
         elif choice == "restore":
             paths = session.html_paths()
             if not paths:
@@ -2037,6 +2134,9 @@ class MainWindow(QMainWindow):
                 self.t("main.queue_elapsed", time=format_eta(self.queue_elapsed_seconds))
             )
         self.pages_label.setText(self.t("main.pages_progress", done=self.pages_done, total=self.pages_total))
+        self.pages_label.setToolTip(
+            self.t("main.queue_pages", pages=self.pages_total) if self.pages_total > 0 else ""
+        )
         self.metadata_summary.setText(self.t("metadata.none"))
         self.result_group.setTitle(self.t("main.result"))
         self.result.setPlaceholderText(self.t("main.result_placeholder"))
@@ -2238,7 +2338,10 @@ class MainWindow(QMainWindow):
             return
         self.output_dir.setText(str(self.session.output_dir))
         save_output_dir(str(self.session.output_dir))
-        self.run_ocr(resume=True)
+        if getattr(self.session, "full_workflow", False):
+            self.run_all(resume=True)
+        else:
+            self.run_ocr(resume=True)
 
     def load_session_as_ready(self) -> None:
         if self.session is None:
@@ -2569,6 +2672,7 @@ class MainWindow(QMainWindow):
         self.update_stage_controls()
 
     def on_full_paused(self, payload: dict) -> None:
+        self.freeze_elapsed()
         self.paused = True
         self.paused_mode = "full"
         self.pause_requested = False
@@ -2585,6 +2689,7 @@ class MainWindow(QMainWindow):
         self.set_workflow_step({"ocr": 0, "edit": 1, "export": 2}.get(stage, 0))
 
     def on_full_failed(self, message: str) -> None:
+        self.freeze_elapsed()
         self.stage_success = False
         if self.closing:
             return
@@ -2784,6 +2889,8 @@ class MainWindow(QMainWindow):
         options = {
             "chunk_pages": self.settings.pandoc_chunk_pages,
             "webp_images": self.settings.webp_images,
+            "two_bit_images": self.settings.two_bit_images,
+            "two_bit_cover": self.settings.two_bit_cover,
             "include_images": self.settings.grounding,
             "toc": self.settings.fixes.toc,
             "keep_ocr_formats": self.settings.export_ocr_formats,
@@ -2848,19 +2955,63 @@ class MainWindow(QMainWindow):
             return
         self.queue_eta.setText(self.t("main.queue_eta", time=format_eta(seconds)))
 
-    def update_queue_elapsed(self, seconds) -> None:
+    def _current_elapsed(self) -> float | None:
+        if self._elapsed_base is None:
+            return None
+        if not self._elapsed_ticking or self._elapsed_anchor is None:
+            return self._elapsed_base
+        return self._elapsed_base + max(0.0, time.monotonic() - self._elapsed_anchor)
+
+    def reset_queue_elapsed(self) -> None:
+        self._elapsed_ticking = False
+        self._elapsed_base = None
+        self._elapsed_anchor = None
+        self.queue_elapsed_seconds = None
+        self.elapsed_timer.stop()
+        self.queue_elapsed.setText("")
+
+    def update_queue_elapsed(self, seconds, *, ticking: bool = True) -> None:
         if seconds is None:
-            self.queue_elapsed_seconds = None
-            self.queue_elapsed.setText("")
+            self.reset_queue_elapsed()
             return
-        self.queue_elapsed_seconds = max(0.0, float(seconds))
+        value = max(0.0, float(seconds))
+        live = self._current_elapsed()
+        restarted = live is not None and live - value >= 1.0
+        if not restarted and live is not None:
+            value = max(value, live)
+        self._elapsed_base = value
+        self._elapsed_anchor = time.monotonic() if ticking else None
+        self._elapsed_ticking = bool(ticking)
+        self.queue_elapsed_seconds = value
         self.queue_elapsed.setText(
-            self.t("main.queue_elapsed", time=format_eta(self.queue_elapsed_seconds))
+            self.t("main.queue_elapsed", time=format_eta(value))
         )
+        if ticking:
+            if not self.elapsed_timer.isActive():
+                self.elapsed_timer.start()
+        else:
+            self.elapsed_timer.stop()
+
+    def tick_elapsed(self) -> None:
+        elapsed = self._current_elapsed()
+        if elapsed is None:
+            return
+        self.queue_elapsed_seconds = elapsed
+        self.queue_elapsed.setText(
+            self.t("main.queue_elapsed", time=format_eta(elapsed))
+        )
+
+    def freeze_elapsed(self) -> None:
+        elapsed = self._current_elapsed()
+        if elapsed is not None:
+            self._elapsed_base = elapsed
+            self.queue_elapsed_seconds = elapsed
+        self._elapsed_ticking = False
+        self.elapsed_timer.stop()
 
     def clear_queue_times(self) -> None:
         self.queue_eta.setText("")
-        self.update_queue_elapsed(None)
+        self.reset_queue_elapsed()
 
     def update_pages_progress(self, done, total) -> None:
         total_value = max(0, int(total or 0))
@@ -2905,7 +3056,7 @@ class MainWindow(QMainWindow):
                 self.queue_bar.setValue(0)
                 self.queue_label.setText(self.t("main.queue", current=0, total=total))
             total_pages = int(event.get("total_pages", 0) or 0)
-            self.queue_label.setToolTip(
+            self.pages_label.setToolTip(
                 self.t("main.queue_pages", pages=total_pages) if total_pages > 0 else ""
             )
             self.update_pages_progress(
@@ -2987,11 +3138,18 @@ class MainWindow(QMainWindow):
         elif kind == "flow-warning":
             self.metrics_label.setText(event.get("message", ""))
             self.progress_label.setText(event.get("message", ""))
+        elif kind == "missed-pages":
+            stage_key = event.get("stage_key")
+            if stage_key:
+                self.progress_label.setText(self.t(stage_key, model=event.get("model", "")))
+            else:
+                self.progress_label.setText(event.get("stage", self.t("progress.missed_pages")))
         elif kind == "paused":
+            self.freeze_elapsed()
             if "queue_pages_done" in event and "queue_pages_total" in event:
                 self.update_pages_progress(event.get("queue_pages_done"), event.get("queue_pages_total"))
             if "queue_elapsed_seconds" in event:
-                self.update_queue_elapsed(event.get("queue_elapsed_seconds"))
+                self.update_queue_elapsed(event.get("queue_elapsed_seconds"), ticking=False)
             if "queue_pages_per_second" in event:
                 eta = event.get("queue_eta_seconds")
                 if eta is None:
@@ -3069,6 +3227,7 @@ class MainWindow(QMainWindow):
                 self.run_ocr(resume=True)
 
     def on_ocr_result(self, payload: dict) -> None:
+        self.freeze_elapsed()
         if payload.get("paused"):
             self.paused = True
             self.paused_mode = "ocr"
@@ -3236,6 +3395,7 @@ class MainWindow(QMainWindow):
             self._maybe_after_finish()
 
     def on_ocr_failed(self, message: str) -> None:
+        self.freeze_elapsed()
         self.stage_success = False
         if self.closing:
             return
